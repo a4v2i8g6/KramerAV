@@ -204,3 +204,12 @@ Kramer is a trademark of its respective owner. This is an unofficial,
 independent Home Assistant integration, not affiliated with or endorsed by Kramer.
 The icon uses Kramer's recognizable loop symbol; the accompanying wordmark uses
 a locally rendered font. Replace with manufacturer-provided artwork if needed.
+
+### VP-444 video switch polarity (v0.6.1-alpha)
+
+The VP-444-specific `Video enabled` (`VMUTE`) and `Video freeze` (`VFRZ`)
+switches use observed inverted ON/OFF mapping for this device. This change does
+not affect other Kramer models or video routing. This is a provisional mapping
+from live-device reports: verify both switches against actual display output
+before using them in automations. Some vendor command tables describe 0/1
+differently across models or firmware.

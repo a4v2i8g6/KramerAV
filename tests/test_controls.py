@@ -45,6 +45,18 @@ class ControlSpecTests(unittest.TestCase):
         self.assertIsNone(spec.decode(protocol.parse_message('~01@VID-RES 1,1,0,199')))
         self.assertEqual(spec.decode(protocol.parse_message('~01@VID-RES 1,1,0,217')), 217)
 
+    def test_vp444_video_switch_polarity_is_device_specific(self):
+        # Reported VP-444 UI status: active video controls have inverse values
+        # versus the generic Protocol 3000 switch mapping.
+        vp = {c.key: c for c in capabilities.candidate_controls('VP-444', 1)}
+        generic = {c.key: c for c in capabilities.candidate_controls('VS-88H2A', 1)}
+        for key, command in (("video_enabled_1", "VMUTE"),
+                             ("video_freeze_1", "VFRZ")):
+            self.assertEqual((vp[key].true_value, vp[key].false_value), (0, 1))
+            self.assertEqual(vp[key].set_command(vp[key].true_value), f'{command} 1,0')
+            self.assertEqual(vp[key].set_command(vp[key].false_value), f'{command} 1,1')
+            self.assertEqual((generic[key].true_value, generic[key].false_value), (1, 0))
+
     def test_vp444_unit_scale_and_generic_no_guessed_volume(self):
         v = capabilities.candidate_controls('VP-444', 1)
         self.assertEqual(next(s for s in v if s.key == 'output_volume').maximum, 100)

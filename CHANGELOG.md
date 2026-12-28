@@ -1,3 +1,9 @@
+## 0.6.1-alpha — VP-444 video switch polarity hotfix
+
+- Apply VP-444-specific inverted boolean mappings for Video enabled (`VMUTE`) and Video freeze (`VFRZ`), following reported live-device behavior. Generic and other-model mappings are unchanged.
+- Add regression tests for VP-444 ON/OFF command mappings and generic-model isolation.
+- Experimental: confirm actual video/freeze behavior on hardware before automating either control; some Kramer manuals and firmware revisions may use different conventions.
+
 ## 0.6.0-alpha — Protocol 2000 compatibility foundation and diagnostics
 
 - Added a separate binary Protocol 2000 TCP backend and conservative read-only detection.
