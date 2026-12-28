@@ -1,3 +1,11 @@
+## 0.6.4-alpha — Restore Video disable command semantics
+
+- Revert v0.6.3's VP-444-specific VMUTE inversion.
+- Rename the displayed **Video enabled** control to **Video disable** on all models, retaining the existing entity key and unique ID.
+- ON issues VMUTE `<output>,1`; OFF issues VMUTE `<output>,0`.
+- Do not modify Video freeze or any routing behavior.
+- Update simulated tests for command mapping and entity behavior. Physical-device validation is pending.
+
 ## 0.6.3-alpha — VP-444 Video enabled switch semantics
 
 - Invert **only** the VP-444 `Video enabled` Home Assistant switch mapping: ON sends `VMUTE 1,0`, OFF sends `VMUTE 1,1`.

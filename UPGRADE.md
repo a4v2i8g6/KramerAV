@@ -1,16 +1,12 @@
-# Upgrade to Kramer AV v0.6.3-alpha (VP-444 video-enable correction)
+## Upgrading to v0.6.4
 
-This update changes **only** the VP-444 `Video enabled` switch's mapping.
-`Video freeze` and other devices retain their existing mappings.
+Replace `/config/custom_components/kramer_av_routing` with the updated folder,
+then restart Home Assistant. The display name becomes **Video disable**;
+commands return to v0.6.2 behavior. `Video freeze` does not change.
 
-1. Back up `/config/custom_components/kramer_av_routing/`.
-2. Replace it with `custom_components/kramer_av_routing/` from this package.
-3. Restart Home Assistant. Existing device entries and entity IDs are retained.
-4. Verify that `Video enabled` ON unmutes the video, OFF mutes it, and that `Video freeze` works independently from the integration's perspective.
-
-The VP-444 itself may still link mute and freeze via its *Mute Follows Freeze* setting. This integration update doesn't change that setting.
-
----
+The previous internal `video_enabled_<output>` key and unique ID stay intact,
+so the existing entity IDs should remain valid. If you manually renamed the
+entity in Home Assistant, clear or update that custom name to see the new label.
 
 # Upgrade to 0.6.0-alpha
 
