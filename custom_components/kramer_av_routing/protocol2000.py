@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 
 class Protocol2000Error(Exception):
@@ -74,6 +75,23 @@ class Kramer2000Client:
         self._pending: asyncio.Future[Frame2000] | None = None
         self._match: Callable[[Frame2000], bool] | None = None
         self._closing = False
+        self.connection_attempts = 0
+        self.connections_established = 0
+        self.disconnect_count = 0
+        self.timeout_count = 0
+        self.last_disconnect: str | None = None
+        self.last_response: str | None = None
+
+    @property
+    def reconnect_count(self) -> int:
+        return max(self.connections_established - 1, 0)
+
+    def _notify_disconnect(self) -> None:
+        if not self._closing:
+            self.disconnect_count += 1
+            self.last_disconnect = datetime.now(timezone.utc).isoformat()
+            if self.on_disconnect:
+                self.on_disconnect()
 
     @property
     def connected(self) -> bool:
@@ -86,6 +104,7 @@ class Kramer2000Client:
             if self.connected:
                 return
             self._closing = False
+            self.connection_attempts += 1
             try:
                 reader, writer = await asyncio.wait_for(
                     asyncio.open_connection(self.host, self.port), self.timeout)
@@ -93,6 +112,7 @@ class Kramer2000Client:
                 raise Protocol2000Error(f"TCP connection failed: {exc}") from exc
             self._writer = writer
             self._reader_task = asyncio.create_task(self._read(reader, writer))
+            self.connections_established += 1
 
     async def _read(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         data = bytearray()
@@ -107,6 +127,7 @@ class Kramer2000Client:
                     del data[:4]
                     if frame.machine != self.machine or not frame.reply:
                         continue
+                    self.last_response = datetime.now(timezone.utc).isoformat()
                     if self.on_message:
                         self.on_message(frame)
                     future = self._pending
@@ -125,8 +146,7 @@ class Kramer2000Client:
                 writer.close()
                 if self._pending and not self._pending.done():
                     self._pending.set_exception(Protocol2000Error("TCP connection lost"))
-                if not self._closing and self.on_disconnect:
-                    self.on_disconnect()
+                self._notify_disconnect()
 
     async def command(self, instruction: int, input_value: int, output_value: int,
                       *, matcher: Callable[[Frame2000], bool] | None = None,
@@ -145,14 +165,33 @@ class Kramer2000Client:
                 try:
                     return await asyncio.wait_for(future, self.timeout if timeout is None else timeout)
                 except asyncio.TimeoutError as exc:
+                    self.timeout_count += 1
+                    await self._reset_connection()
                     raise Protocol2000Timeout(f"No Protocol 2000 reply to instruction {instruction}") from exc
             except OSError as exc:
+                await self._reset_connection()
                 raise Protocol2000Error(f"Socket error: {exc}") from exc
             finally:
                 if not future.done():
                     future.cancel()
                 self._pending = None
                 self._match = None
+
+    async def _reset_connection(self) -> None:
+        """Abandon a timed-out TCP connection; reconnect on the next command."""
+        writer, self._writer = self._writer, None
+        task, self._reader_task = self._reader_task, None
+        if writer is None and (task is None or task.done()):
+            return
+        if writer is not None:
+            writer.close()
+        if task is not None and task is not asyncio.current_task():
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+        self._notify_disconnect()
 
     async def close(self) -> None:
         self._closing = True

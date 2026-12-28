@@ -2,7 +2,7 @@
 
 **Previous documented feature set: v0.5.1-alpha — experimental. Advanced controls have been tested against simulated devices, not verified on live hardware.**
 
-> **Current development release: v0.6.0-alpha.** Kramer AV now includes a read-only-detected Protocol 2000 TCP backend alongside Protocol 3000. Legacy devices gain video and verified separate audio routing, panel lock, and protocol-aware setup. See [DUAL_PROTOCOL.md](DUAL_PROTOCOL.md) for precise support and remaining limits. **This is not hardware-validated Protocol 2000 support.**
+> **Current development release: v0.7.0-alpha.** Includes the dual-protocol v0.6 foundation, the verified VP-444 **Video disable** semantics from v0.6.4, and automatic transport recovery after lost/stalled connections. Protocol 2000 remains hardware-unverified. See [DUAL_PROTOCOL.md](DUAL_PROTOCOL.md) and [UPGRADE.md](UPGRADE.md).
 
 A Home Assistant custom integration for Kramer Protocol 2000 and 3000 AV matrices and presentation switchers.
 
@@ -62,6 +62,16 @@ The integration **never stores, overwrites, or deletes hardware presets**. Avail
 Controls for different devices are never inferred merely from a shared `VP`/`VS` prefix. Generic devices can still use common mute, freeze, lock and standby queries, but they do not receive guessed HDCP, EQ, or microphone settings.
 
 **Operational caution:** Changing HDCP can black out protected content, microphone gain/talkover can create unexpected audio levels, and preset recall changes multiple connections. Exercise these functions with local access and a known working configuration before scheduling automations.
+
+## Connection and feedback reliability (v0.7.0-alpha)
+
+- **No automatic command replay:** after a TCP/UDP timeout the client discards the stale session, then reconnects on the next poll or user command. A timed-out write is **not automatically repeated**, because the device may have executed it without sending an acknowledgment.
+- **Responsiveness, not just a socket:** the connection sensor and optional control availability depend on a successful routing poll. In particular, an open UDP socket does not prove that the VP-444 is responding.
+- **Immediate linked video readback:** after writing `VMUTE` (Video disable) or `VFRZ` (Video freeze), the integration reads back both supported values. This reflects firmware-side coupling without forcing a state or changing the supported ON/OFF mapping. If the related status query fails, it is withheld rather than displayed from stale cache.
+- **Diagnostics:** the integration's Home Assistant diagnostics download adds successful/failed poll counts, consecutive failures, last recovery, poll duration, transport reconnects/timeouts, and latest response/disconnect times. Device IP, hostname and credentials are excluded.
+- **Recovery cadence:** failed scheduled polls rely on Home Assistant's configured polling interval (default 30 seconds). No background network worker, high-frequency reconnect loop, reboot command, or persistent logging of network payloads is introduced.
+
+**Hardware verification:** the VP-444 UDP connection, source switching and v0.6.4 Video disable mapping have been reported working by the VP-444 owner. The new recovery behavior is simulator-tested only. Protocol 2000 reconnection and all new diagnostics still need real-device/full-HA validation.
 
 ## Compatibility notes
 
@@ -161,7 +171,7 @@ python -m unittest discover -s tests -v
 python -m compileall -q custom_components/kramer_av_routing
 ```
 
-The 42-test suite includes TCP/UDP protocol simulation, Extended signal-ID parsing, legacy fallback, VP profile mapping, capability discovery, confirmed optional-control writes, and Home Assistant entity logic using lightweight stubs. It does not replace full Home Assistant integration or real-device testing.
+The 64-test suite includes TCP/UDP protocol simulation, forced TCP/UDP timeouts and reconnection, TCP remote closure, Protocol 2000 reconnection, VP-444 linked video-state readback, Extended signal-ID parsing, VP profiles, optional controls, and Home Assistant entity logic using lightweight stubs. These tests are **not** a substitute for running a full Home Assistant instance or testing on physical Protocol 2000 devices.
 
 Enable optional logging in `configuration.yaml`:
 

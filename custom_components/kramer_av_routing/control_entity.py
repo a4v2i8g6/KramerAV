@@ -32,5 +32,5 @@ class KramerControlEntity(CoordinatorEntity[KramerCoordinator]):
 
     @property
     def available(self) -> bool:
-        return (super().available and self.coordinator.client.connected
+        return (super().available and self.coordinator.device_responding
                 and self.spec.key in self.coordinator.control_values)

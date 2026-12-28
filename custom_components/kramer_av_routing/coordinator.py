@@ -64,6 +64,13 @@ class KramerCoordinator(DataUpdateCoordinator[dict[int, int]]):
         self.audio_routes: dict[int, int] = {}
         self.last_success: str | None = None
         self.last_error: str | None = None
+        self.last_failure: str | None = None
+        self.last_recovery: str | None = None
+        self.last_poll_duration_ms: int | None = None
+        self.poll_success_count = 0
+        self.poll_failure_count = 0
+        self.consecutive_poll_failures = 0
+        self._device_responding = False
         # Extended Protocol 3000 uses typed signal IDs, not contiguous port numbers.
         self.x_inputs: list[SignalId] = []
         self.x_outputs: list[SignalId] = []
@@ -160,6 +167,31 @@ class KramerCoordinator(DataUpdateCoordinator[dict[int, int]]):
             self.outputs,
             self.family,
         )
+
+    @property
+    def device_responding(self) -> bool:
+        """A successful full routing poll, not just an open UDP socket."""
+        return self._device_responding and self.client.connected and self.last_update_success
+
+    def _poll_succeeded(self, started: float) -> None:
+        now = datetime.now(timezone.utc).isoformat()
+        if self.consecutive_poll_failures:
+            self.last_recovery = now
+        self.poll_success_count += 1
+        self.consecutive_poll_failures = 0
+        self.last_poll_duration_ms = round((asyncio.get_running_loop().time() - started) * 1000)
+        self.last_success = now
+        self.last_error = None
+        self._device_responding = True
+
+    def _poll_failed(self, started: float, exc: Exception) -> None:
+        self.poll_failure_count += 1
+        self.consecutive_poll_failures += 1
+        self.last_poll_duration_ms = round((asyncio.get_running_loop().time() - started) * 1000)
+        self.last_failure = datetime.now(timezone.utc).isoformat()
+        self.last_error = type(exc).__name__
+        self._device_responding = False
+        self.async_update_listeners()
 
     async def _discover_audio_routing(self) -> None:
         """Probe layer 2 only for generic ROUTE matrices, never a VP profile.
@@ -262,6 +294,28 @@ class KramerCoordinator(DataUpdateCoordinator[dict[int, int]]):
         if spec.decode(response) != value:
             raise KramerError(f"No matching feedback for {key}")
         self.control_values[key] = value
+        # A VP-444 can link blanking and freezing in hardware. Refresh both
+        # command states after either write, without guessing their polarity.
+        if key.startswith(("video_enabled_", "video_freeze_")):
+            suffix = key.rsplit("_", 1)[-1]
+            for related_key in (f"video_enabled_{suffix}", f"video_freeze_{suffix}"):
+                peer = self.capabilities.get(related_key)
+                if peer is None:
+                    continue
+                try:
+                    feedback = await self.client.command(
+                        peer.get_command(), timeout=1.5,
+                        matcher=lambda msg, s=peer: s.decode(msg) is not None,
+                    )
+                    decoded = peer.decode(feedback)
+                    if decoded is not None:
+                        self.control_values[related_key] = decoded
+                except (KramerError, OSError, asyncio.TimeoutError) as exc:
+                    if related_key != key:
+                        # Hardware may have changed the peer's state; do not
+                        # display an old value as if it were confirmed.
+                        self.control_values.pop(related_key, None)
+                    _LOGGER.debug("Video state readback failed for %s: %s", related_key, exc)
         self.async_update_listeners()
 
     async def _activate_vp_profile(self, profile: VPProfile) -> None:
@@ -404,10 +458,14 @@ class KramerCoordinator(DataUpdateCoordinator[dict[int, int]]):
             self.async_set_updated_data({**(self.data or {}), **valid})
 
     def _handle_disconnect(self) -> None:
-        # Mark all entities unavailable until the next successful poll.
+        # A stale TCP stream or a timed-out UDP endpoint is not responsive.
+        # Keep the last known routing data for recovery, but mark entities
+        # unavailable until a complete routing poll succeeds again.
+        self._device_responding = False
         self.async_update_listeners()
 
     async def _async_update_data(self) -> dict[int, int]:
+        started = asyncio.get_running_loop().time()
         routes: dict[int, int] = {}
         try:
             for output in range(1, self.outputs + 1):
@@ -418,7 +476,7 @@ class KramerCoordinator(DataUpdateCoordinator[dict[int, int]]):
                 result = self._routes_from_message(message, self.family)
                 routes[output] = result[output]
         except (KramerError, OSError, asyncio.TimeoutError) as exc:
-            self.last_error = type(exc).__name__
+            self._poll_failed(started, exc)
             raise UpdateFailed(f"Kramer routing poll failed: {exc}") from exc
         # Independent layer 2 audio routes are optional and do not block video.
         if self.audio_outputs:
@@ -434,8 +492,6 @@ class KramerCoordinator(DataUpdateCoordinator[dict[int, int]]):
                         self.audio_routes.pop(output, None)
                 except (KramerError, OSError, asyncio.TimeoutError):
                     self.audio_routes.pop(output, None)
-        self.last_success = datetime.now(timezone.utc).isoformat()
-        self.last_error = None
         # Optional capabilities must not bring down otherwise functional video
         # routing. Mark only the failed control unavailable until it recovers.
         for key, spec in self.capabilities.items():
@@ -449,6 +505,7 @@ class KramerCoordinator(DataUpdateCoordinator[dict[int, int]]):
             except (KramerError, OSError, asyncio.TimeoutError) as exc:
                 self.control_values.pop(key, None)
                 _LOGGER.debug("Optional control poll failed for %s: %s", key, exc)
+        self._poll_succeeded(started)
         self.async_update_listeners()
         return routes
 

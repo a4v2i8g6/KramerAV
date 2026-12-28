@@ -1,3 +1,5 @@
+> **v0.7.0-alpha recovery update:** TCP/UDP connections are reset after a command timeout; Protocol 2000 TCP has the same recovery treatment. VP-444 Video disable and routing remain on the v0.6.4 behavior reported working on physical hardware. The new transport/recovery functionality is simulator-tested only and requires hardware validation.
+
 > **v0.6.0-alpha update:** A generic Protocol 2000 TCP video matrix adapter now exists with simulated discovery, input switching, status feedback, optional audio routing and front-panel lock. **No physical Protocol 2000 model is verified yet.** The VP model table below describes Protocol 3000 mappings only; this release does not claim Protocol 2000 support for those VP devices. See [DUAL_PROTOCOL.md](DUAL_PROTOCOL.md) and [ROADMAP.md](ROADMAP.md).
 
 # Supported model profiles (experimental)

@@ -57,3 +57,7 @@ class DiagnosticsTest(unittest.TestCase):
         self.assertNotIn('hidden', output)
         self.assertNotIn('password', output)
         self.assertIn('VP-444', output)
+        self.assertIn('0.7.0-alpha', output)
+        self.assertIn('transport_reconnects', output)
+        self.assertIn('consecutive_poll_failures', output)
+        self.assertIn('device_responding', output)

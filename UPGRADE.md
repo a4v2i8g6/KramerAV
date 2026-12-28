@@ -1,3 +1,18 @@
+# Upgrade to v0.7.0-alpha (from v0.6.4 or earlier)
+
+1. Keep a backup of the working `/config/custom_components/kramer_av_routing/` folder, particularly if your VP-444 setup is in production.
+2. Replace that folder with `custom_components/kramer_av_routing/` from the full v0.7.0-alpha ZIP, then restart Home Assistant.
+3. **Do not remove or re-add the integration**: `kramer_av_routing` domain, config entries, physical routing profiles, and control unique IDs remain unchanged.
+4. Check **Video disable** still shows **ON = video disabled**, **OFF = video enabled**. **Video freeze** stays ON = frozen, OFF = normal.
+5. Observe the existing **Connection** binary sensor if you restart the Kramer device or interrupt its network. It should become disconnected and recover after the next successful scheduled poll. TCP/UDP transports are replaced after timeouts; no command is retried without the user explicitly initiating it.
+6. If reporting a problem, use **Settings → Devices & services → Kramer AV → three-dot menu → Download diagnostics**. The export now contains failure and recovery counters without the device's IP address or credentials.
+
+**If using Gitea:** extract the full ZIP into an existing local `git clone` of your Gitea KramerAV repository, preserving `.git`, then run `git add -A`, `git commit -m "Kramer AV v0.7.0-alpha"`, and `git push origin main` (replace `main` with your repository branch). The v0.6.4→v0.7.0 patch is also provided for source-level updates using `git apply`, after verifying your working tree is clean.
+
+New failure-recovery logic is simulator-tested only. If you need the previously field-tested behavior, reinstall v0.6.4 from the original ZIP and restart Home Assistant. In-place downgrades of this custom integration do not change your Home Assistant config entry format.
+
+---
+
 ## Upgrading to v0.6.4
 
 Replace `/config/custom_components/kramer_av_routing` with the updated folder,

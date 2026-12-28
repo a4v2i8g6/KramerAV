@@ -31,8 +31,6 @@ class Kramer2000Coordinator(KramerCoordinator):
         self.audio_outputs = 0
         self.audio_routes: dict[int, int] = {}
         self._audio_poll_good = False
-        self.last_success: str | None = None
-        self.last_error: str | None = None
 
     async def async_initialize(self) -> None:
         await self.client.connect()
@@ -81,6 +79,7 @@ class Kramer2000Coordinator(KramerCoordinator):
             self.async_update_listeners()
 
     async def _async_update_data(self) -> dict[int, int]:
+        started = asyncio.get_running_loop().time()
         routes: dict[int, int] = {}
         try:
             for output in range(1, self.outputs + 1):
@@ -106,11 +105,11 @@ class Kramer2000Coordinator(KramerCoordinator):
                         self.control_values["front_panel_lock"] = status.output
                 except Protocol2000Error:
                     self.control_values.pop("front_panel_lock", None)
-            self.last_success = datetime.now(timezone.utc).isoformat()
-            self.last_error = None
         except (OSError, asyncio.TimeoutError, Protocol2000Error) as exc:
-            self.last_error = type(exc).__name__
+            self._poll_failed(started, exc)
             raise UpdateFailed(f"Protocol 2000 poll failed: {exc}") from exc
+        self._poll_succeeded(started)
+        self.async_update_listeners()
         return routes
 
     async def async_set_route(self, output: int, source: int) -> None:

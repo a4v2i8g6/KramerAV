@@ -16,7 +16,14 @@ safe read-only query and documented parameter mapping supports it.
 - Existing VP-440/444/440X/558/778 Protocol 3000 profiles and optional controls
   preserved. CI workflow packaged.
 
-## Next: connection reliability and hardware matrix
+## v0.7.0-alpha: Connection reliability — implemented, simulator-tested
+
+- Reconnect on the next operation after stalled UDP/TCP request or TCP EOF, without blindly resending writes.
+- Accurate poll-health and connection sensing, failure streaks, reconnect counters and last recovery in private HA diagnostics.
+- Refresh VP-444 video disable and freeze together after either control is written; retain hardware-confirmed v0.6.4 semantics.
+- Regression tests for simulated timeouts, TCP/UDP/Protocol 2000 recovery and VP-444 control coupling.
+
+## Next: hardware reliability validation and compatibility matrix
 
 - Validate latest Home Assistant runtime, HACS and hassfest action output.
 - Test one or more physical Protocol 2000 TCP switchers: models, machine IDs,
@@ -24,10 +31,10 @@ safe read-only query and documented parameter mapping supports it.
 - Test VP-444: query/write status for all documented controls and reboot recovery.
 - Remove or fix behaviors that fail verified hardware; record model, firmware,
   transport, and confidence in `SUPPORTED_DEVICES.md`.
-- Add an explicit protocol diagnostics action logging redacted last command type,
-  counters, and response latency (do not export device IP or raw payloads).
+- Validate the current read-only diagnostics counters on real hardware and optionally
+  add redacted command-category/latency reporting without exporting IPs or raw payloads.
 
-## v0.7: Broader AV control
+## Later: Broader AV control
 
 - Protocol 2000 audio-follow-video/breakaway control where documented.
 - Protocol 2000 preset discovery/recall, per-model special commands.

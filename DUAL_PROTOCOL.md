@@ -1,4 +1,4 @@
-# Kramer AV v0.6.0-alpha — dual-protocol development release
+# Kramer AV dual-protocol support (v0.7.0-alpha)
 
 ## Important scope
 

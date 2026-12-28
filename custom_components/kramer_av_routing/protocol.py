@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime, timezone
 import re
 from typing import Literal
 
@@ -160,14 +161,24 @@ class _UdpReceiver(asyncio.DatagramProtocol):
         self._client = client
 
     def datagram_received(self, data: bytes, addr: tuple) -> None:
+        if self._client._udp_transport is not getattr(self, "_transport", None):
+            return
         for line in re.split(rb"[\r\n]+", data):
             if line:
                 self._client._handle_line(line.decode("ascii", errors="replace"))
 
     def error_received(self, exc: Exception) -> None:
-        self._client._fail_pending(KramerConnectionError(f"UDP socket error: {exc}"))
+        if self._client._udp_transport is getattr(self, "_transport", None):
+            self._client._fail_pending(KramerConnectionError(f"UDP socket error: {exc}"))
+
+    def connection_made(self, transport: asyncio.BaseTransport) -> None:
+        self._transport = transport
 
     def connection_lost(self, exc: Exception | None) -> None:
+        # A discarded UDP endpoint may close after a replacement is opened.
+        # Do not allow that old endpoint to invalidate the new connection.
+        if self._client._udp_transport is not getattr(self, "_transport", None):
+            return
         self._client._udp_transport = None
         self._client._fail_pending(KramerConnectionError("UDP socket closed"))
         self._client._notify_connection_change()
@@ -207,6 +218,16 @@ class KramerClient:
         self._pending_key: str | None = None
         self._pending_matcher: Callable[[KramerMessage], bool] | None = None
         self._closing = False
+        self.connection_attempts = 0
+        self.connections_established = 0
+        self.disconnect_count = 0
+        self.timeout_count = 0
+        self.last_disconnect: str | None = None
+        self.last_response: str | None = None
+
+    @property
+    def reconnect_count(self) -> int:
+        return max(self.connections_established - 1, 0)
 
     @property
     def connected(self) -> bool:
@@ -222,6 +243,7 @@ class KramerClient:
             if self.connected:
                 return
             self._closing = False
+            self.connection_attempts += 1
             try:
                 if self.transport == "tcp":
                     reader, writer = await asyncio.wait_for(
@@ -239,8 +261,32 @@ class KramerClient:
                         timeout=self.timeout,
                     )
                     self._udp_transport = transport
+                self.connections_established += 1
             except (OSError, asyncio.TimeoutError) as exc:
                 raise KramerConnectionError(f"Cannot connect to {self.host}:{self.port}: {exc}") from exc
+
+    async def _reset_connection(self) -> None:
+        """Discard a questionable session so the next poll opens a fresh one.
+
+        Never automatically repeat the failed command: a timed-out write could
+        have reached the device, even when its acknowledgment was lost.
+        """
+        writer, self._writer = self._writer, None
+        receiver, self._udp_transport = self._udp_transport, None
+        task, self._reader_task = self._reader_task, None
+        if writer is None and receiver is None and (task is None or task.done()):
+            return
+        if writer is not None:
+            writer.close()
+        if receiver is not None:
+            receiver.close()
+        if task is not None and task is not asyncio.current_task():
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+        self._notify_connection_change()
 
     async def close(self) -> None:
         """Shut down the transport and any pending transaction."""
@@ -294,13 +340,17 @@ class KramerClient:
             self._pending.set_exception(error)
 
     def _notify_connection_change(self) -> None:
-        if not self._closing and self.on_disconnect:
-            self.on_disconnect()
+        if not self._closing:
+            self.disconnect_count += 1
+            self.last_disconnect = datetime.now(timezone.utc).isoformat()
+            if self.on_disconnect:
+                self.on_disconnect()
 
     def _handle_line(self, line: str) -> None:
         message = parse_message(line)
         if message is None:
             return
+        self.last_response = datetime.now(timezone.utc).isoformat()
         if self.on_message:
             self.on_message(message)
         if self._pending is None or self._pending.done():
@@ -358,8 +408,11 @@ class KramerClient:
                         future, timeout=self.timeout if timeout is None else timeout
                     )
                 except asyncio.TimeoutError as exc:
+                    self.timeout_count += 1
+                    await self._reset_connection()
                     raise KramerConnectionError(f"No response to {command}") from exc
             except OSError as exc:
+                await self._reset_connection()
                 raise KramerConnectionError(str(exc)) from exc
             finally:
                 if not future.done():

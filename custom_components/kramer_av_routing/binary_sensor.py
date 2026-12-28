@@ -51,4 +51,4 @@ class KramerConnectionBinarySensor(CoordinatorEntity[KramerCoordinator], BinaryS
 
     @property
     def is_on(self) -> bool:
-        return bool(self.coordinator.client.connected and self.coordinator.last_update_success)
+        return self.coordinator.device_responding

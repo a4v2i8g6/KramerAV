@@ -73,6 +73,8 @@ class ControlSpecTests(unittest.TestCase):
 class FakeVP444(asyncio.DatagramProtocol):
     def __init__(self):
         self.requests = []
+        self.drop_routing = False
+        self.couple_video_states = False
         self.current = {'LOCK-FP': 0, 'STANDBY': 0, 'MUTE': 0, 'VMUTE': 1,
                         'VFRZ': 0, 'AUD-LVL': 50, 'SCLR-AS': 0,
                         'SCLR-AUDIO-DELAY': 0, 'VID-RES': 217}
@@ -97,6 +99,8 @@ class FakeVP444(asyncio.DatagramProtocol):
         elif cmd == '#SIGNALS-LIST?':
             response = '~01@SIGNALS-LIST ERR003'
         elif cmd == '#ROUTE? 12,1':
+            if self.drop_routing:
+                return
             response = '~01@ROUTE 12,1,0'
         elif cmd.startswith('#ROUTE 12,1,'):
             response = f'~01@ROUTE 12,1,{cmd.rsplit(",", 1)[1]}'
@@ -112,6 +116,8 @@ class FakeVP444(asyncio.DatagramProtocol):
                 elif not command.endswith('?') and params.startswith(pref + ',' if pref else ''):
                     proposed = params.rsplit(',', 1)[-1]
                     self.current[key] = int(proposed)
+                    if self.couple_video_states and key in ('VMUTE', 'VFRZ'):
+                        self.current['VFRZ' if key == 'VMUTE' else 'VMUTE'] = 1 - int(proposed)
                     response = f'~01@{key} {pref + "," if pref else ""}{proposed} OK'
                 else:
                     response = f'~01@{key} ERR003'
@@ -177,6 +183,41 @@ class DeviceDiscoveryTests(unittest.IsolatedAsyncioTestCase):
         c._handle_message(protocol.parse_message('~01@VMUTE 1,0'))
         self.assertFalse(disable.is_on)
         self.assertFalse(freeze.is_on)
+
+    async def test_coupled_video_controls_refresh_each_other_without_routing_poll(self):
+        c = self.coordinator
+        await c.async_initialize()
+        self.device.couple_video_states = True
+        await c.async_set_control('video_freeze_1', 1)
+        self.assertEqual(c.control_values['video_freeze_1'], 1)
+        self.assertEqual(c.control_values['video_enabled_1'], 0)
+        self.assertIn('#VMUTE? 1', self.device.requests)
+        await c.async_set_control('video_enabled_1', 1)
+        self.assertEqual(c.control_values['video_enabled_1'], 1)
+        self.assertEqual(c.control_values['video_freeze_1'], 0)
+        self.assertIn('#VFRZ? 1', self.device.requests)
+
+    async def test_routing_poll_failure_marks_offline_and_recovers(self):
+        c = self.coordinator
+        await c.async_initialize()
+        c.client.timeout = 0.06
+        await c._async_update_data()
+        self.assertTrue(c.device_responding)
+        self.assertEqual(c.poll_success_count, 1)
+        self.device.drop_routing = True
+        with self.assertRaises(coord_module.UpdateFailed):
+            await c._async_update_data()
+        self.assertFalse(c.device_responding)
+        self.assertFalse(c.client.connected)
+        self.assertEqual(c.consecutive_poll_failures, 1)
+        self.assertEqual(c.poll_failure_count, 1)
+        self.device.drop_routing = False
+        await c._async_update_data()
+        self.assertTrue(c.device_responding)
+        self.assertEqual(c.poll_success_count, 2)
+        self.assertEqual(c.consecutive_poll_failures, 0)
+        self.assertIsNotNone(c.last_recovery)
+        self.assertGreaterEqual(c.client.reconnect_count, 1)
 
     async def test_validated_writes_and_external_feedback(self):
         c = self.coordinator

@@ -1,3 +1,13 @@
+## 0.7.0-alpha — Automatic recovery and synchronized feedback
+
+- Fix TCP and UDP clients retaining a stale connection after a command timeout: discard the transport and establish a fresh session on the next query/poll. Also apply the same behavior to Protocol 2000 TCP. **Do not replay timed-out writes automatically.**
+- Improve stale-socket handling for delayed UDP datagrams/errors and for TCP remote EOF.
+- Mark controls unavailable when the transport disconnects or the routing poll fails; make the connection sensor reflect a successful full poll, not just a socket.
+- After `VMUTE` or `VFRZ` writes, read back both discovered video states to reflect hardware-side coupling. Keep the v0.6.4 `Video disable` mapping and existing entity IDs unchanged.
+- Extend privacy-conscious HA diagnostics with successful/failed poll counts, consecutive failures, last successful recovery, poll duration, timeout/reconnect counters and UTC last-response/disconnect timestamps.
+- Add fault-injection regression tests for TCP/UDP stalls, remote TCP EOF, Protocol 2000 reconnection, coupled VP-444 video states and poll recovery (64 local tests passing).
+- **Known limits:** local simulated tests only for new features; no physical Protocol 2000 test, HACS/hassfest run, live VP-444 reconnection test, or deployment/push to GitHub/Gitea has been performed.
+
 ## 0.6.4-alpha — Restore Video disable command semantics
 
 - Revert v0.6.3's VP-444-specific VMUTE inversion.
