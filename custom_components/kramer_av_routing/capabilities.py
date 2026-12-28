@@ -117,17 +117,15 @@ def candidate_controls(model: str, output_count: int) -> list[ControlSpec]:
     # controls should be described through explicit model profiles later.
     for output in range(1, min(output_count, 16) + 1):
         suffix = "" if output_count == 1 else f" (output {output})"
-        # The VP-444 has been observed to expose the inverse boolean polarity
-        # for these video controls compared with our generic mapping. Scope this
-        # to the exact model; other Kramer models must retain their own mapping.
-        vp444_inverse_video = model.strip().upper() == "VP-444"
-        video_on, video_off = ((0, 1) if vp444_inverse_video else (1, 0))
+        # Per the VP-444 Protocol 3000 manual, VMUTE and VFRZ both report
+        # 0=Off and 1=On. The previous VP-444-specific inversion was incorrect.
+        # "Video enabled" is expected to be ON during normal video playback;
+        # "Video freeze" is expected to be OFF. Do not derive switch state
+        # from the colors of the device's web-page action buttons.
         controls.extend((
             ControlSpec(f"audio_mute_{output}", f"Audio mute{suffix}", "switch", "MUTE", (output,)),
-            ControlSpec(f"video_enabled_{output}", f"Video enabled{suffix}", "switch", "VMUTE", (output,),
-                        true_value=video_on, false_value=video_off),
-            ControlSpec(f"video_freeze_{output}", f"Video freeze{suffix}", "switch", "VFRZ", (output,),
-                        true_value=video_on, false_value=video_off),
+            ControlSpec(f"video_enabled_{output}", f"Video enabled{suffix}", "switch", "VMUTE", (output,)),
+            ControlSpec(f"video_freeze_{output}", f"Video freeze{suffix}", "switch", "VFRZ", (output,)),
         ))
 
     if model.strip().upper() == "VP-444":

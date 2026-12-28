@@ -1,3 +1,10 @@
+## 0.6.2-alpha — Revert incorrect VP-444 video switch polarity override
+
+- Restore the documented 0=Off, 1=On semantics for `VMUTE` (Video enabled) and `VFRZ` (Video freeze) on VP-444. v0.6.1 inverted both commands based on web-button colors; those buttons are actions rather than status indicators.
+- Keep the same switch entities and all routing functions unchanged.
+- Expected normal playback status: Video enabled ON and Video freeze OFF. Both OFF would mean output disabled without freeze; it is not the normal visible-video state.
+- This reverses only the v0.6.1 polarity experiment. Live hardware testing still needed.
+
 ## 0.6.1-alpha — VP-444 video switch polarity hotfix
 
 - Apply VP-444-specific inverted boolean mappings for Video enabled (`VMUTE`) and Video freeze (`VFRZ`), following reported live-device behavior. Generic and other-model mappings are unchanged.
