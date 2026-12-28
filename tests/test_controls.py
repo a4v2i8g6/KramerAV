@@ -45,18 +45,22 @@ class ControlSpecTests(unittest.TestCase):
         self.assertIsNone(spec.decode(protocol.parse_message('~01@VID-RES 1,1,0,199')))
         self.assertEqual(spec.decode(protocol.parse_message('~01@VID-RES 1,1,0,217')), 217)
 
-    def test_vp444_video_switch_documented_polarity(self):
-        # Kramer VP-444 manual: VMUTE & VFRZ parameter P2, 0=Off / 1=On.
+    def test_vp444_video_enabled_is_inverted_but_freeze_is_not(self):
         vp = {c.key: c for c in capabilities.candidate_controls('VP-444', 1)}
         generic = {c.key: c for c in capabilities.candidate_controls('VS-88H2A', 1)}
-        for key, command in (("video_enabled_1", "VMUTE"),
-                             ("video_freeze_1", "VFRZ")):
-            self.assertEqual((vp[key].true_value, vp[key].false_value), (1, 0))
-            self.assertEqual(vp[key].set_command(vp[key].true_value), f'{command} 1,1')
-            self.assertEqual(vp[key].set_command(vp[key].false_value), f'{command} 1,0')
+        enabled, freeze = vp['video_enabled_1'], vp['video_freeze_1']
+        self.assertEqual((enabled.true_value, enabled.false_value), (0, 1))
+        self.assertEqual(enabled.set_command(enabled.true_value), 'VMUTE 1,0')
+        self.assertEqual(enabled.set_command(enabled.false_value), 'VMUTE 1,1')
+        self.assertEqual((freeze.true_value, freeze.false_value), (1, 0))
+        self.assertEqual(freeze.set_command(freeze.true_value), 'VFRZ 1,1')
+        self.assertEqual(freeze.set_command(freeze.false_value), 'VFRZ 1,0')
+        for key in ('video_enabled_1', 'video_freeze_1'):
             self.assertEqual((generic[key].true_value, generic[key].false_value), (1, 0))
-            self.assertEqual(vp[key].decode(protocol.parse_message(f'~01@{command} 1,1')), 1)
-            self.assertEqual(vp[key].decode(protocol.parse_message(f'~01@{command} 1,0')), 0)
+        self.assertEqual(enabled.decode(protocol.parse_message('~01@VMUTE 1,1')), 1)
+        self.assertEqual(enabled.decode(protocol.parse_message('~01@VMUTE 1,0')), 0)
+        self.assertEqual(freeze.decode(protocol.parse_message('~01@VFRZ 1,1')), 1)
+        self.assertEqual(freeze.decode(protocol.parse_message('~01@VFRZ 1,0')), 0)
 
     def test_vp444_unit_scale_and_generic_no_guessed_volume(self):
         v = capabilities.candidate_controls('VP-444', 1)
@@ -146,6 +150,34 @@ class DeviceDiscoveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any('#MUTE ' in command or '#VMUTE ' in command or
                              '#LOCK-FP ' in command for command in self.device.requests))
         self.assertTrue(all(cmd.startswith('#') for cmd in self.device.requests))
+
+    async def test_vp444_video_enabled_switch_writes_only_vmute(self):
+        c = self.coordinator
+        await c.async_initialize()
+        enabled = switches.KramerControlSwitch(c, c.capabilities['video_enabled_1'])
+        freeze = switches.KramerControlSwitch(c, c.capabilities['video_freeze_1'])
+        # The fake hardware starts with raw VMUTE=1 and VFRZ=0.
+        self.assertFalse(enabled.is_on)
+        self.assertFalse(freeze.is_on)
+        before = len(self.device.requests)
+        await enabled.async_turn_on()
+        self.assertTrue(enabled.is_on)
+        self.assertFalse(freeze.is_on)
+        self.assertIn('#VMUTE 1,0', self.device.requests[before:])
+        self.assertFalse(any(cmd.startswith('#VFRZ ') for cmd in self.device.requests[before:]))
+        await enabled.async_turn_off()
+        self.assertFalse(enabled.is_on)
+        self.assertIn('#VMUTE 1,1', self.device.requests[before:])
+        await freeze.async_turn_on()
+        self.assertTrue(freeze.is_on)
+        self.assertIn('#VFRZ 1,1', self.device.requests[before:])
+        await freeze.async_turn_off()
+        self.assertFalse(freeze.is_on)
+        self.assertIn('#VFRZ 1,0', self.device.requests[before:])
+        # Simulated status push is also inverted for enabled but not freeze.
+        c._handle_message(protocol.parse_message('~01@VMUTE 1,0'))
+        self.assertTrue(enabled.is_on)
+        self.assertFalse(freeze.is_on)
 
     async def test_validated_writes_and_external_feedback(self):
         c = self.coordinator

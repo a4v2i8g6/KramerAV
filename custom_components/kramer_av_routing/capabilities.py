@@ -27,8 +27,9 @@ class ControlSpec:
     minimum: int | None = None
     maximum: int | None = None
     choices: tuple[tuple[int, str], ...] = ()
-    # When true a binary 1 means enabled; for video enabled this avoids an
-    # ambiguous 'video mute' label where firmware uses 1=video ON.
+    # Map the device's raw boolean values to Home Assistant switch semantics.
+    # Some models report VMUTE=1 for muted video, so their "Video enabled"
+    # entity must invert this mapping without changing the physical command.
     true_value: int = 1
     false_value: int = 0
     config: bool = False
@@ -115,16 +116,20 @@ def candidate_controls(model: str, output_count: int) -> list[ControlSpec]:
     ]
     # Cap discovery to 16 outputs for large chassis. Additional per-output
     # controls should be described through explicit model profiles later.
+    vp444 = model.strip().upper() == "VP-444"
     for output in range(1, min(output_count, 16) + 1):
         suffix = "" if output_count == 1 else f" (output {output})"
-        # Per the VP-444 Protocol 3000 manual, VMUTE and VFRZ both report
-        # 0=Off and 1=On. The previous VP-444-specific inversion was incorrect.
-        # "Video enabled" is expected to be ON during normal video playback;
-        # "Video freeze" is expected to be OFF. Do not derive switch state
-        # from the colors of the device's web-page action buttons.
+        # VP-444 VMUTE is a *mute* command. The user's hardware reports
+        # VMUTE=1 as video muted, so invert only the "Video enabled" entity.
+        # This changes HA display and on/off commands, not the raw protocol.
+        # VFRZ keeps 1=freeze ON, 0=freeze OFF on all models.
         controls.extend((
             ControlSpec(f"audio_mute_{output}", f"Audio mute{suffix}", "switch", "MUTE", (output,)),
-            ControlSpec(f"video_enabled_{output}", f"Video enabled{suffix}", "switch", "VMUTE", (output,)),
+            ControlSpec(
+                f"video_enabled_{output}", f"Video enabled{suffix}", "switch",
+                "VMUTE", (output,), true_value=0 if vp444 else 1,
+                false_value=1 if vp444 else 0,
+            ),
             ControlSpec(f"video_freeze_{output}", f"Video freeze{suffix}", "switch", "VFRZ", (output,)),
         ))
 

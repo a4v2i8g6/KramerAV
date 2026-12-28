@@ -30,7 +30,7 @@ After routing discovery, KramerAV tries **read-only status queries** for common 
 | Front-panel lock | `switch` | `LOCK-FP?` | Global, if supported |
 | Standby | `switch` | `STANDBY?` | Global; may interrupt communication on some devices |
 | Audio mute | `switch` | `MUTE? <output>` | Each responding output (common 1-based IDs) |
-| Video output enabled | `switch` | `VMUTE? <output>` | **1 = video on**; not a 'mute enabled' semantic inversion |
+| Video output enabled | `switch` | `VMUTE? <output>` | On VP-444, **raw 0 = video enabled** (mute off), **raw 1 = disabled**; generic devices retain previous mapping |
 | Video freeze | `switch` | `VFRZ? <output>` | Scaler/output-dependent |
 | VP-444 output volume | `number` | `AUD-LVL? 1,0` | 0–100 **Kramer units**, **not dB** |
 | VP-444 output resolution | `select` | `VID-RES? 1,1,0` | 24 documented choices (codes 200–223) |
@@ -205,7 +205,15 @@ independent Home Assistant integration, not affiliated with or endorsed by Krame
 The icon uses Kramer's recognizable loop symbol; the accompanying wordmark uses
 a locally rendered font. Replace with manufacturer-provided artwork if needed.
 
-### VP-444 video switch polarity (v0.6.2-alpha)
+### VP-444 video switch mapping (v0.6.3-alpha)
+
+VP-444 hardware feedback indicates `VMUTE=1` means the video is muted, so
+**Video enabled ON sends `VMUTE 1,0`** (unmute) and **OFF sends `VMUTE 1,1`**.
+The `Video freeze` switch remains unchanged: `VFRZ 1,1` means freeze ON.
+Only the VP-444 video-enabled entity is inverted; other Kramer models keep their
+existing mapping. The VP-444 may still link mute and freeze internally (such as
+with *Mute Follows Freeze*); this fix does not alter that behavior.
+
 
 Per the VP-444 Protocol 3000 manual, `VMUTE` and `VFRZ` use a 0=Off,
 1=On status argument. The VP-444-specific inversion introduced in v0.6.1

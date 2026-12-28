@@ -1,3 +1,10 @@
+## 0.6.3-alpha — VP-444 Video enabled switch semantics
+
+- Invert **only** the VP-444 `Video enabled` Home Assistant switch mapping: ON sends `VMUTE 1,0`, OFF sends `VMUTE 1,1`.
+- Preserve `Video freeze` (`VFRZ`) polarity and all other models' routing/control behavior.
+- Add explicit unit tests for switch commands, state feedback, VP-444 hardware simulator, and generic-model isolation.
+- Does not attempt to override the VP-444's internal mute/freeze coupling. Hardware validation pending.
+
 ## 0.6.2-alpha — Revert incorrect VP-444 video switch polarity override
 
 - Restore the documented 0=Off, 1=On semantics for `VMUTE` (Video enabled) and `VFRZ` (Video freeze) on VP-444. v0.6.1 inverted both commands based on web-button colors; those buttons are actions rather than status indicators.
